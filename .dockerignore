@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!requirements*.txt
+!app/
+!app/*.py
+!tests/
+!tests/*.py
+!scripts/
+!scripts/*.py
+!fixtures/
+!fixtures/policies.csv
+!fixtures/*.jsonl
+!openapi.json

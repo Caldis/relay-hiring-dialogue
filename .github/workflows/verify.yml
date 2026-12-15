@@ -1,0 +1,32 @@
+name: Verify the Compose application
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: dialogue-check-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Fetch the pushed revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Validate the Compose definition
+        run: docker compose --profile test config --quiet
+      - name: Start the isolated services and wait for health checks
+        run: docker compose up --build -d --wait --wait-timeout 180
+      - name: Verify sessions, hybrid retrieval, QA and the OpenAPI contract
+        run: python3 scripts/smoke.py
+      - name: Run isolated tests
+        run: docker compose --profile test run --build --rm tests
+      - name: Remove the disposable containers and volumes
+        if: always()
+        run: docker compose --profile test down --volumes --remove-orphans

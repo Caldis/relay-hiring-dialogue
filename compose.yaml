@@ -1,0 +1,86 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_DB: relay_dialogue
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        for key in postgres hmac jwt; do
+          file="/run/relay/.env.$$key"
+          if [ ! -s "$$file" ]; then
+            od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$$file.tmp"
+            test "$$(wc -c < "$$file.tmp")" -eq 64
+            chown 10001:10001 "$$file.tmp"
+            mv "$$file.tmp" "$$file"
+          fi
+        done
+        export POSTGRES_PASSWORD="$$(cat /run/relay/.env.postgres)"
+        echo 'CREATE EXTENSION IF NOT EXISTS vector;' > /docker-entrypoint-initdb.d/10-vector.sql
+        chmod 644 /docker-entrypoint-initdb.d/10-vector.sql
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - data:/var/lib/postgresql/data
+      - auth:/run/relay
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "relay", "-d", "relay_dialogue"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+    networks: [private]
+
+  valkey:
+    image: valkey/valkey:7.2-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    networks: [private]
+
+  app:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://valkey:6379/0
+      DEMO_LOGIN: "1"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export DATABASE_URL="postgresql://relay:$$(cat /run/relay/.env.postgres)@db:5432/relay_dialogue"
+        export JWT_SECRET="$$(cat /run/relay/.env.jwt)"
+        export EVENT_KEY="$$(cat /run/relay/.env.hmac)"
+        exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - auth:/run/relay:ro
+    ports:
+      - "127.0.0.1:${DIALOGUE_PORT:-8108}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).read()"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+    networks: [default, private]
+
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: tests
+    network_mode: none
+
+networks:
+  private:
+    internal: true
+
+volumes:
+  data:
+  auth:

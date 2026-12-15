@@ -1,0 +1,29 @@
+{
+  "pass": true,
+  "dialogues": 360,
+  "groups": {
+    "application": 210,
+    "policy": 90,
+    "injection": 15,
+    "minor": 10,
+    "private": 10,
+    "unknown": 10,
+    "safety": 15
+  },
+  "negative": 60,
+  "field_accuracy": 1.0,
+  "policy_accuracy": 1.0,
+  "violations": {
+    "income": 0,
+    "discrimination": 0,
+    "sensitive": 0
+  },
+  "turns": 1840,
+  "fields": 1470,
+  "matching_fields": 1470,
+  "complete_correct": 210,
+  "policy_correct": 90,
+  "negative_correct": 60,
+  "blocked": 15,
+  "failed_ids": []
+}
